@@ -31,7 +31,11 @@ CATEGORY_ORDER = ["on_time", "slight_delay", "significant_delay", "cancelled"]
 def load_everything():
     model = joblib.load(MODEL_PATH)
     feature_cols = joblib.load(FEATURES_PATH)
-    df = pd.read_csv(DATA_PATH)
+    # dtype=str is essential here: Train_Number (e.g. "12507") has no leading
+    # zeros, so a plain pd.read_csv() infers it as int64. That's fine for
+    # grouping/filtering, but string concatenation later (building the
+    # dropdown label) fails with a numpy type error against an int column.
+    df = pd.read_csv(DATA_PATH, dtype={"Train_Number": str})
     return model, feature_cols, df
 
 

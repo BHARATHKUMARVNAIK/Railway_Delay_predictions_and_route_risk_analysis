@@ -1,104 +1,108 @@
-# Railway Delay Prediction & Operational Performance Analytics
 
-## Day 1 — Data & EDA (July 14, 2026)
+Railway Delay Prediction & Route Risk Analytics
 
-**Data source:** Real per-station delay statistics for 42 Indian Railways
-express trains connecting Guwahati to Delhi/Mumbai/Chennai/Kolkata,
-March 2023 - March 2024. github.com/ankitaanand28/DA323_IndianRailwayTrainDelayDatasets
-(CC BY-NC-SA 4.0).
+A delay-risk classification system for express rail services, built on real per-station operational data. Predicts the typical delay-severity category at any point along a train's route and surfaces network-wide risk patterns through an interactive dashboard.
 
-**Important scope note (stated upfront, same honesty principle as Project 1's
-small-data caveat):** this dataset is aggregated per (train, station) over a
-year — 1,479 rows, one per station along each train's route — not per
-individual trip. We can honestly build a model that predicts **typical delay
-severity at a given point in a train's journey**, not "will this specific
-train be late tomorrow." A true per-trip UK dataset exists in principle but
-the readily-available public version turned out to be synthetic/mock data,
-not real records, so we chose to stay with genuinely real data on a
-different (Indian Railways) network instead of using fake data labelled as
-real.
+Live artifact: Streamlit dashboard (dashboard/app.py) · Best model: Random Forest (class-balanced)
 
-**Key findings:**
-- Delay accumulates strongly along the route: ~31 min average near origin,
-  climbing to ~214 min near destination — a well-documented real rail
-  phenomenon (early delays cascade as trains lose scheduled priority)
-- `route_progress` (0=origin, 1=destination) is likely to be the single
-  strongest predictive feature — analogous to `lag_12` in Project 1
-- Delay severity mix varies substantially by train type: Tejas/Rajdhani
-  (premium services) have the best on-time rates (~46-48%); Humsafar/Superfast
-  trail (~16-20%)
-- Tejas has an unusually high cancellation rate (~20%) despite otherwise good
-  punctuality — flagged as a genuine anomaly, not smoothed over
-- Delay distribution is right-skewed: most records under 100 min, long tail to 400+ min
 
-**Files:**
-- `data/raw/Train_List.csv`, `data/raw/Train_Route/*.csv` — raw data as downloaded
-- `data/processed/delay_master.csv` — merged, cleaned dataset (1,479 rows)
-- `src/01_load_and_merge.py`, `src/02_eda.py`
-- `images/01_delay_vs_route_progress.png`, `02_delay_by_train_type.png`, `03_delay_distribution.png`
+Business Problem
 
-## Day 2 — Feature Engineering & Model Comparison (July 14, 2026)
+Rail operators need to understand where and why delays concentrate across a network — not just whether a single service is late — to prioritise infrastructure investment, timetable padding, and operational interventions. This project analyses real route-level delay data to identify structural delay patterns and predict delay-risk by route position and service type.
 
-**Target construction:** each station's dominant delay category (highest of
-the four % columns) becomes a single classification label — `on_time`,
-`slight_delay`, `significant_delay`, `cancelled`. This is a real
-simplification of a distributional summary into one label, stated plainly:
-the model predicts the *typical* outcome at a route position, not an
-individual trip's fate.
+Objectives
 
-**Train-level split (not row-level):** used `GroupShuffleSplit` on
-`Train_Number` so entire trains (33 train / 9 test) are held out, preventing
-the model from partly memorizing a specific train's route via correlated
-consecutive stations.
 
-**Models compared:**
-| Model | Library | Accuracy | F1 (macro) |
-|---|---|---|---|
-| Logistic Regression | scikit-learn | 72.1% | 0.374 |
-| **Random Forest** (class_weight="balanced") | scikit-learn | 55.5% | 0.368 |
+Identify structural drivers of delay severity (route position, train type) through evidence-based EDA
+Build a classification model predicting delay-severity risk, evaluated honestly against a genuinely small, imbalanced dataset
+Avoid data leakage between training and evaluation by respecting the grouped structure of the data
+Deliver a route-risk exploration tool usable in an operational planning context
 
-**Chosen for dashboard: Random Forest.** Despite lower raw accuracy, its
-class-balanced weighting gives real (if still weak) recall on the rare but
-operationally costly `cancelled` and `slight_delay` classes, where logistic
-regression scores near 0%. This is a judgment call prioritizing planning
-relevance over headline accuracy, not a purely numeric win.
 
-**Honest limitation:** both models perform poorly on minority classes
-(macro F1 ~0.37 for both) — this reflects genuine data scarcity (only 51
-cancelled records total, 6 in the test set), not a fixable modelling choice.
-More data, not a fancier algorithm, is the real next step for production use.
+Dataset
 
-**Feature importance (Random Forest):** route_progress (51%) and
-total_stations (31%) dominate — train type contributes comparatively little,
-confirming Day 1's route-position hypothesis.
+Source: Indian Railways Train Delay Dataset (CC BY-NC-SA 4.0)
 
-**Files:** `src/03_feature_engineering.py`, `04_baseline_logistic.py`,
-`05_random_forest.py`, `images/04_confusion_matrix.png`
 
-## Day 3 — Dashboard (July 14, 2026)
+Real per-station delay statistics for 42 express trains connecting Guwahati to Delhi, Mumbai, Chennai, and Kolkata
+March 2023 – March 2024, 1,479 station-level records
+Each record reports the historical percentage breakdown of arrival outcomes (on-time, slight delay, significant delay, cancelled) at a given station for a given train
 
-**Final model:** Random Forest retrained on all 42 trains / 1,479 rows (the
-train/test split's job — comparing models — was already done on Day 2).
-Saved to `models/rf_final.joblib`.
 
-**Dashboard design decision:** unlike Project 1 (a single number forecast
-forward in time), this model predicts a *category per station*. So instead
-of one forecast chart, the dashboard is a **Route Explorer** — pick a train,
-see predicted delay-risk build up station by station along the journey — plus
-a **Network Risk Overview** tab ranking trains and train-types by average
-predicted significant-delay/cancellation risk. This answers the more useful
-planning question: *where on this route does risk concentrate?*
+Scope note: this is aggregated data — one row per (train, station) — not individual-trip records. The resulting model predicts the typical delay outcome at a given point in a journey, not an individual service's fate on a specific date. This distinction is intentional and stated plainly rather than implied away, since a per-trip UK rail dataset that appeared readily available turned out to be synthetic/mock data rather than real records.
 
-**Dashboard:** Streamlit + Plotly (`dashboard/app.py`), consistent tooling
-with Project 1. Run with:
-```
-pip install -r requirements.txt
+Project Architecture
+
+Raw Route Data (42 files) → Merge with Train Metadata → EDA
+    → Feature Engineering → Grouped Train/Test Split → Model Comparison
+    → Final Model Selection → Streamlit Dashboard
+
+vline-delay-prediction/
+├── data/
+│   ├── raw/                  # Source data as downloaded (per-train route CSVs + metadata)
+│   └── processed/            # Merged dataset, model-ready features, predictions
+├── src/                      # Numbered, sequential pipeline scripts
+├── models/                   # Serialized final model (joblib)
+├── images/                   # EDA and evaluation charts
+├── dashboard/                # Streamlit application
+└── requirements.txt
+
+Exploratory Data Analysis
+
+FindingImplicationDelay accumulates strongly along the route — average delay grows from ~31 min near origin to ~214 min near destination, nearly monotonicallyRoute position is likely the single strongest predictive feature; reflects a well-documented real phenomenon where early delays cascade as trains lose scheduled priorityDelay severity mix varies substantially by train type — premium services (Tejas, Rajdhani) have the best on-time rates (~46–48%); Humsafar/Superfast trail (~16–20%)Train type/priority class is a meaningful secondary featureTejas shows an unusually high cancellation rate (~20%) despite otherwise strong punctualityA genuine anomaly, flagged rather than smoothed overDelay distribution is right-skewed, with most records under 100 minutes and a long tail past 400Consistent with the accumulation pattern — the tail is driven by stations near journey's end
+
+See images/01_delay_vs_route_progress.png, 02_delay_by_train_type.png, 03_delay_distribution.png
+
+Feature Engineering
+
+Target construction: each station's dominant historical outcome (highest of the four percentage columns) becomes a single classification label — on_time, slight_delay, significant_delay, cancelled. This is an explicit simplification of a distributional summary into one label, made transparently rather than left implicit.
+
+FeatureDescriptionroute_progressNormalised position along the route (0 = origin, 1 = destination)total_stationsTotal stops on the routetype_*One-hot encoded train category (Mail/Express, Superfast, Rajdhani, Humsafar, Tejas)
+
+Train-level (grouped) split: train/test data was split by Train_Number using GroupShuffleSplit, so all stations belonging to a given train fall entirely in one set. A row-level random split would let the model partly memorise a specific train's route via correlated consecutive stations — since delay clearly accumulates along a route, that would silently leak information and overstate accuracy.
+
+Model Comparison
+
+Evaluated on a held-out set of 9 unseen trains (409 rows), never used in training:
+
+ModelAccuracyF1 (macro)NotesLogistic Regression72.1%0.374High accuracy driven almost entirely by the majority class; near-zero recall on cancelled (0%) and slight_delay (2%)Random Forest (class-balanced)55.5%0.368Lower raw accuracy, but meaningfully better minority-class recall (cancelled: 17%, slight_delay: 23%)
+
+Model selection: Random Forest was chosen for deployment despite its lower accuracy. In a rail-planning context, failing to flag a cancellation-prone station is a more costly error than the raw accuracy figure implies — this was a deliberate judgement call prioritising operational relevance over the headline metric, not a default to whichever score looked better.
+
+Honest limitation: both models perform weakly on minority classes (macro F1 ≈ 0.37 for both). This reflects genuine data scarcity — only 51 cancelled records exist in the full dataset, 6 in the test set — rather than a fixable modelling choice. More data, not a different algorithm, is the highest-value next step.
+
+Feature importance (Random Forest): route_progress (51%) and total_stations (31%) dominate; train type contributes comparatively little — directly confirming the EDA's route-position hypothesis.
+
+Dashboard
+
+Built with Streamlit and Plotly, consistent tooling with the companion demand-forecasting project.
+
+Route Explorer tab: select any train and see predicted delay-risk probabilities build up station by station along its journey.
+
+Network Risk Overview tab: ranks trains and train types by average predicted significant-delay and cancellation risk across the network.
+
+bashpip install -r requirements.txt
 streamlit run dashboard/app.py
-```
-Both the Streamlit process and the underlying prediction logic were tested
-directly before being called done — not just assumed to work.
 
-**Known limitation (stated plainly, same as Day 2):** macro F1 ~0.37, driven
-by only 51 "cancelled" examples across 42 trains. Dashboard probabilities are
-directional planning signals, not precise individual-trip forecasts — the
-in-app caption says so explicitly.
+Results
+
+
+Identified and quantified a genuine operational pattern (route-position delay accumulation) directly useful for infrastructure and timetable-padding decisions
+Built and honestly evaluated two classification approaches under real data constraints, selecting the deployed model on operational relevance rather than headline accuracy alone
+Delivered a route-level and network-level risk exploration tool
+
+
+Limitations & Future Improvements
+
+
+Minority class performance: cancelled and slight_delay recall remain weak in both models due to limited examples (51 and 237 records respectively, out of 1,479). More historical data, particularly more cancellation events, is the clearest path to improvement.
+Aggregated, not per-trip, data: predictions describe typical route-position risk, not individual-service outcomes on a specific date. A genuine per-trip dataset (with weather, specific date/time, and real-time operational context) would enable a materially more precise model.
+Next steps: source a real per-trip delay dataset to build a true individual-journey classifier; incorporate weather and calendar features; extend the network-risk view with time-of-day/seasonal breakdowns if richer data becomes available.
+
+
+Tech Stack
+
+Python · Pandas · NumPy · scikit-learn (Logistic Regression, Random Forest, GroupShuffleSplit) · Streamlit · Plotly · joblib
+
+
+Data source: DA323 Indian Railway Train Delay Datasets, used under CC BY-NC-SA 4.0.

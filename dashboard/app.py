@@ -7,12 +7,16 @@ import pandas as pd
 import numpy as np
 import joblib
 import plotly.graph_objects as go
+from pathlib import Path
 
 st.set_page_config(page_title="Railway Delay Risk Explorer", layout="wide")
 
-DATA_PATH = "/home/claude/vline-delay-prediction/data/processed/features.csv"
-MODEL_PATH = "/home/claude/vline-delay-prediction/models/rf_final.joblib"
-FEATURES_PATH = "/home/claude/vline-delay-prediction/models/feature_cols.joblib"
+# Paths relative to this file's location, not hardcoded to any one machine --
+# this file lives in <repo_root>/dashboard/, so repo root is one level up.
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DATA_PATH = REPO_ROOT / "data" / "processed" / "features.csv"
+MODEL_PATH = REPO_ROOT / "models" / "rf_final.joblib"
+FEATURES_PATH = REPO_ROOT / "models" / "feature_cols.joblib"
 
 CATEGORY_COLORS = {
     "on_time": "#2a9d5c",
